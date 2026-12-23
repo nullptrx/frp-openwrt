@@ -4,6 +4,7 @@
 'require fs';
 'require form';
 'require rpc';
+'require uci';
 'require tools.widgets as widgets';
 
 //	[Widget, Option, Title, Description, {Param: 'Value'}],
@@ -40,8 +41,14 @@ const commonConf = [
 	[form.Flag, 'tcp_mux', _('TCP mux'), _('TcpMux toggles TCP stream multiplexing. This allows multiple requests from a client to share a single TCP connection. If this value is true, the server must have TCP multiplexing enabled as well.<br />By default, this value is true.'), {datatype: 'bool', optional: false, rmempty: false}],
 	[form.Value, 'user', _('User'), _('User specifies a prefix for proxy names to distinguish them from other clients. If this value is not "", proxy names will automatically be changed to "{user}.{proxy_name}".<br />By default, this value is "".'), {rmempty: false}],
 	[form.Flag, 'login_fail_exit', _('Exit when login fail'), _('LoginFailExit controls whether or not the client should exit after a failed login attempt. If false, the client will retry until a login attempt succeeds.<br />By default, this value is true.'), {datatype: 'bool', optional: false, rmempty: false}],
-	[form.ListValue, 'protocol', _('Protocol'), _('Protocol specifies the protocol to use when interacting with the server. Valid values are "tcp", "kcp", "quic" and "websocket".<br />By default, this value is "tcp".'), {values: ['tcp', 'kcp', 'quic', 'websocket'], rmempty: false}],
+	[form.ListValue, 'protocol', _('Protocol'), _('Protocol specifies the protocol to use when interacting with the server. Valid values are "tcp", "kcp", "quic" and "websocket".<br />By default, this value is "tcp".'), {values: ['tcp', 'kcp', 'quic', 'websocket', 'wss'], rmempty: false}],
+	[form.ListValue, 'wire_protocol', _('Wire protocol'), _('Message protocol used between frpc and frps. "v2" encrypts the control channel with AEAD and needs frps 0.69.0 or later.<br />By default, this value is "v1".'), {values: ['v1', 'v2'], default: 'v1', rmempty: false}],
 	[form.Flag, 'tls_enable', _('TLS'), _('TLS Enable specifies whether or not TLS should be used when communicating with the server.'), {datatype: 'bool', rmempty: false}],
+	[form.Flag, 'tls_use_system_ca', _('Verify with system CAs'), _('Verify the server certificate using the system CA certificates. Without this option or a trusted CA file, the server certificate is not verified.'), {datatype: 'bool', depends: [{tls_enable: 'true'}, {protocol: 'wss'}], retain: true}],
+	[form.Value, 'tls_trusted_ca_file', _('Trusted CA file'), _('CA certificate used to verify the server. It is added to the system CAs when both are used.'), {datatype: 'file', depends: [{tls_enable: 'true'}, {protocol: 'wss'}], retain: true}],
+	[form.Value, 'tls_server_name', _('TLS server name'), _('Server name expected in the server certificate.<br />By default, this value is the server address.'), {datatype: 'hostname', depends: [{tls_enable: 'true'}, {protocol: 'wss'}], retain: true}],
+	[form.Value, 'tls_cert_file', _('TLS certificate'), _('Client certificate, needed when the server verifies clients.'), {datatype: 'file', depends: [{tls_enable: 'true'}, {protocol: 'wss'}], retain: true}],
+	[form.Value, 'tls_key_file', _('TLS private key'), undefined, {datatype: 'file', depends: [{tls_enable: 'true'}, {protocol: 'wss'}], retain: true}],
 	[form.Value, 'heartbeat_interval', _('Heartbeat interval'), _('HeartBeatInterval specifies at what interval heartbeats are sent to the server, in seconds. It is not recommended to change this value.<br />By default, this value is 30.'), {datatype: 'uinteger', rmempty: false}],
 	[form.Value, 'heartbeat_timeout', _('Heartbeat timeout'), _('HeartBeatTimeout specifies the maximum allowed heartbeat response delay before the connection is terminated, in seconds. It is not recommended to change this value.<br />By default, this value is 90.'), {datatype: 'uinteger', rmempty: false}],
 	[form.Flag, 'store_enable', _('Store'), _('Enable the `store` section for frpc runtime state persistence.'), {datatype: 'bool', rmempty: false}],
@@ -49,9 +56,29 @@ const commonConf = [
 	[form.DynamicList, '_', _('Additional settings'), _('This list can be used to specify some additional parameters which have not been included in this LuCI.'), {placeholder: 'Key-A=Value-A'}]
 ];
 
+const metricsConf = [
+	[form.Value, 'metrics_port', _('Metrics port'), _('Port of the separate listener for health checks (/healthz) and metrics (/metrics). It is disabled when this value is empty or 0.'), {datatype: 'port', placeholder: '0'}],
+	[form.Value, 'metrics_addr', _('Metrics address'), _('Address that the metrics listener binds to.<br />By default, this value is "127.0.0.1".'), {datatype: 'ipaddr', placeholder: '127.0.0.1'}],
+	[form.Value, 'metrics_user', _('Metrics user'), _('Username that protects metrics and profiling. Health checks stay anonymous.')],
+	[form.Value, 'metrics_pwd', _('Metrics password'), undefined, {password: true}],
+	[form.Flag, 'metrics_pprof_enable', _('Enable profiling'), _('Serve Go pprof handlers on the metrics listener.'), {datatype: 'bool'}],
+	[form.Value, 'metrics_tls_cert_file', _('Metrics TLS certificate'), _('Set both the certificate and the private key to serve metrics over HTTPS.'), {datatype: 'file'}],
+	[form.Value, 'metrics_tls_key_file', _('Metrics TLS private key'), undefined, {datatype: 'file'}],
+];
+
+// frpc refuses to start when two proxies, or two visitors, share a name.
+function validateProxyName(section_id, value) {
+	const isVisitor = this.section.formvalue(section_id, 'role') === 'visitor';
+	const duplicate = uci.sections('frpc', 'conf').some((conf) =>
+		conf['.name'] !== section_id && conf['.name'] !== 'common' &&
+		conf.name === value && (conf.role === 'visitor') === isVisitor);
+
+	return duplicate ? _('This name is already used by another proxy') : true;
+}
+
 const baseProxyConf = [
-	[form.Value, 'name', _('Proxy name'), undefined, {rmempty: false, optional: false}],
-	[form.ListValue, 'type', _('Proxy type'), _('ProxyType specifies the type of this proxy. Valid values include "tcp", "udp", "http", "https", "stcp" and "xtcp".<br />By default, this value is "tcp".'), {values: ['tcp', 'udp', 'http', 'https', 'stcp', 'xtcp']}],
+	[form.Value, 'name', _('Proxy name'), undefined, {rmempty: false, optional: false, validate: validateProxyName}],
+	[form.ListValue, 'type', _('Proxy type'), _('ProxyType specifies the type of this proxy. Valid values include "tcp", "udp", "http", "https", "stcp" and "xtcp".<br />By default, this value is "tcp".'), {values: ['tcp', 'udp', 'http', 'https', 'stcp', 'sudp', 'xtcp']}],
 	[form.Flag, 'use_encryption', _('Encryption'), _('UseEncryption controls whether or not communication with the server will be encrypted. Encryption is done using the tokens supplied in the server and client configuration.<br />By default, this value is false.'), {datatype: 'bool'}],
 	[form.Flag, 'use_compression', _('Compression'), _('UseCompression controls whether or not communication with the server will be compressed.<br />By default, this value is false.'), {datatype: 'bool'}],
 	[form.Value, 'local_ip', _('Local IP'), _('LocalIp specifies the IP address or host name to proxy to.'), {datatype: 'host'}],
@@ -129,19 +156,25 @@ function openAdminUI(portOption) {
 const stcpProxyConf = [
 	[form.ListValue, 'role', _('Role'), undefined, {values: ['server', 'visitor']}],
 	[form.Value, 'server_name', _('Server name'), undefined, {depends: [{role: 'visitor'}]}],
+	[form.Value, 'server_user', _('Server user'), _('User of the frpc that provides the proxy.<br />By default, this value is the user of this frpc.'), {depends: [{role: 'visitor'}]}],
+	[form.Value, 'allow_users', _('Allowed users'), _('Comma-separated users that may visit this proxy, "*" allows everyone.<br />By default, only the same user is allowed.'), {depends: [{role: 'server'}], placeholder: 'user1,user2'}],
 	[form.Value, 'bind_addr', _('Bind addr'), undefined, {depends: [{role: 'visitor'}]}],
 	[form.Value, 'bind_port', _('Bind port'), undefined, {depends: [{role: 'visitor'}]}],
 	[form.Value, 'sk', _('Sk')],
 ];
 
 const pluginConf = [
-	[form.ListValue, 'plugin', _('Plugin'), undefined, {values: ['', 'http_proxy', 'socks5', 'unix_domain_socket'], rmempty: true}],
+	[form.ListValue, 'plugin', _('Plugin'), undefined, {values: ['', 'http_proxy', 'socks5', 'unix_domain_socket', 'https2http', 'https2https'], rmempty: true}],
 	[form.Value, 'plugin_http_user', _('HTTP user'), undefined, {depends: {plugin: 'http_proxy'}}],
 	[form.Value, 'plugin_http_passwd', _('HTTP password'), undefined, {depends: {plugin: 'http_proxy'}}],
 	[form.Value, 'plugin_user', _('SOCKS5 user'), undefined, {depends: {plugin: 'socks5'}}],
 	[form.Value, 'plugin_passwd', _('SOCKS5 password'), undefined, {depends: {plugin: 'socks5'}}],
 	[form.Value, 'plugin_unix_path', _('Unix domain socket path'), undefined, {depends: {plugin: 'unix_domain_socket'}, optional: false, rmempty: false,
 		datatype: 'file', placeholder: '/var/run/docker.sock', default: '/var/run/docker.sock'}],
+	[form.Value, 'plugin_local_addr', _('Local address'), _('Address and port of the local service.'), {depends: [{plugin: 'https2http'}, {plugin: 'https2https'}], optional: false, rmempty: false, datatype: 'hostport', placeholder: '127.0.0.1:80'}],
+	[form.Value, 'plugin_crt_path', _('Certificate'), _('After renewing it, run "/etc/init.d/frpc refresh" to load the new certificate without dropping connections.'), {depends: [{plugin: 'https2http'}, {plugin: 'https2https'}], datatype: 'file'}],
+	[form.Value, 'plugin_key_path', _('Private key'), undefined, {depends: [{plugin: 'https2http'}, {plugin: 'https2https'}], datatype: 'file'}],
+	[form.Value, 'plugin_host_header_rewrite', _('Host header rewrite'), undefined, {depends: [{plugin: 'https2http'}, {plugin: 'https2https'}]}],
 ];
 
 function setParams(o, params) {
@@ -272,9 +305,11 @@ return view.extend({
 		s.dynamic = true;
 
 		s.tab('common', _('Common Settings'));
+		s.tab('metrics', _('Metrics Settings'));
 		s.tab('init', _('Startup Settings'));
 
 		defTabOpts(s, 'common', commonConf, {optional: true});
+		defTabOpts(s, 'metrics', metricsConf, {optional: true});
 
 		const adminPortOption = s.getOption('admin_port');
 
@@ -321,6 +356,15 @@ return view.extend({
 		s.tab('http', _('HTTP Settings'));
 		s.tab('plugin', _('Plugin Settings'));
 
+		o = s.option(form.Flag, 'enabled', _('Enable'));
+		o.default = '1';
+		o.rmempty = false;
+		o.editable = true;
+		o.modalonly = false;
+		// "pull" imports TOML booleans
+		o.cfgvalue = function(section_id) {
+			return uci.get('frpc', section_id, 'enabled') === 'false' ? '0' : this.super('cfgvalue', arguments);
+		};
 		s.option(form.Value, 'name', _('Proxy name')).modalonly = false;
 		s.option(form.Value, 'type', _('Proxy type')).modalonly = false;
 		s.option(form.Value, 'local_ip', _('Local IP')).modalonly = false;
@@ -345,8 +389,8 @@ return view.extend({
 		// HTTP
 		defTabOpts(s, 'http', httpProxyConf, {optional: true, modalonly: true, depends: {type: 'http'}});
 
-		// STCP and XTCP
-		defTabOpts(s, 'general', stcpProxyConf, {modalonly: true, depends: [{type: 'stcp'}, {type: 'xtcp'}]});
+		// STCP, SUDP and XTCP
+		defTabOpts(s, 'general', stcpProxyConf, {modalonly: true, depends: [{type: 'stcp'}, {type: 'sudp'}, {type: 'xtcp'}]});
 
 		// Plugin
 		defTabOpts(s, 'plugin', pluginConf, {modalonly: true});

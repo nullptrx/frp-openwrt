@@ -559,6 +559,190 @@ msgstr ""
 msgid "frp Client"
 msgstr "frp 客户端"
 
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Enable"
+msgstr "启用"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Enable or disable the frp client service."
+msgstr "启用或停用 frp 客户端服务。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Wire protocol"
+msgstr "通信协议版本"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Message protocol used between frpc and frps. \"v2\" encrypts the control channel with AEAD and needs frps 0.69.0 or later.<br />By default, this value is \"v1\"."
+msgstr "frpc 与 frps 之间的消息协议。\"v2\" 使用 AEAD 加密控制通道，要求 frps 为 0.69.0 或更高版本。<br />默认值为 \"v1\"。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Verify with system CAs"
+msgstr "使用系统 CA 验证"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Verify the server certificate using the system CA certificates. Without this option or a trusted CA file, the server certificate is not verified."
+msgstr "使用系统 CA 证书验证服务器证书。如果既不启用此项也不设置受信任的 CA 文件，则不验证服务器证书。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Trusted CA file"
+msgstr "受信任的 CA 文件"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "CA certificate used to verify the server. It is added to the system CAs when both are used."
+msgstr "用于验证服务器的 CA 证书。与系统 CA 同时使用时会合并。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "TLS server name"
+msgstr "TLS 服务器名称"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Server name expected in the server certificate.<br />By default, this value is the server address."
+msgstr "服务器证书中应包含的名称。<br />默认使用服务器地址。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "TLS certificate"
+msgstr "TLS 证书"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Client certificate, needed when the server verifies clients."
+msgstr "客户端证书，服务器验证客户端时需要。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "TLS private key"
+msgstr "TLS 私钥"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Metrics port"
+msgstr "指标端口"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Port of the separate listener for health checks (/healthz) and metrics (/metrics). It is disabled when this value is empty or 0."
+msgstr "独立监听端口，提供健康检查（/healthz）和指标（/metrics）。留空或为 0 时不启用。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Metrics address"
+msgstr "指标监听地址"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Address that the metrics listener binds to.<br />By default, this value is \"127.0.0.1\"."
+msgstr "指标服务监听的地址。<br />默认值为 \"127.0.0.1\"。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Metrics user"
+msgstr "指标用户名"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Username that protects metrics and profiling. Health checks stay anonymous."
+msgstr "访问指标和性能分析时使用的用户名。健康检查无需登录。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Metrics password"
+msgstr "指标密码"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Enable profiling"
+msgstr "启用性能分析"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Serve Go pprof handlers on the metrics listener."
+msgstr "在指标端口上提供 Go pprof 接口。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Metrics TLS certificate"
+msgstr "指标 TLS 证书"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Set both the certificate and the private key to serve metrics over HTTPS."
+msgstr "同时设置证书和私钥后，指标通过 HTTPS 提供。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Metrics TLS private key"
+msgstr "指标 TLS 私钥"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "This name is already used by another proxy"
+msgstr "该名称已被其他代理使用"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Synchronization failed"
+msgstr "同步失败"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Synchronization failed: %s"
+msgstr "同步失败：%s"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Imported TOML into UCI"
+msgstr "已将 TOML 导入 UCI"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Exported UCI to TOML"
+msgstr "已将 UCI 导出为 TOML"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Admin port is not configured"
+msgstr "未设置管理端口"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Server user"
+msgstr "服务端用户"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "User of the frpc that provides the proxy.<br />By default, this value is the user of this frpc."
+msgstr "提供该代理的 frpc 的用户名。<br />默认与本 frpc 的用户名相同。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Allowed users"
+msgstr "允许的用户"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Comma-separated users that may visit this proxy, \"*\" allows everyone.<br />By default, only the same user is allowed."
+msgstr "允许访问此代理的用户，用逗号分隔，\"*\" 表示允许所有用户。<br />默认只允许相同用户。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Local address"
+msgstr "本地地址"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Address and port of the local service."
+msgstr "本地服务的地址和端口。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Certificate"
+msgstr "证书"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "After renewing it, run \"/etc/init.d/frpc refresh\" to load the new certificate without dropping connections."
+msgstr "证书续期后，执行 \"/etc/init.d/frpc refresh\" 即可加载新证书，不会中断现有连接。"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Private key"
+msgstr "私钥"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Open Web UI"
+msgstr "打开网页界面"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Metrics Settings"
+msgstr "指标设置"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Configuration sync"
+msgstr "配置同步"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Sync actions"
+msgstr "同步操作"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Import TOML"
+msgstr "导入 TOML"
+
+#: applications/luci-app-frpc/htdocs/luci-static/resources/view/frpc.js
+msgid "Export TOML"
+msgstr "导出 TOML"
+
 #~ msgid ""
 #~ "OS environments pass to frp for config file template, see <a "
 #~ "href=\"https://github.com/fatedier/frp#configuration-file-template\">frp "

@@ -6,165 +6,16 @@ USE_PROCD=1
 NAME="frpc"
 BIN="/usr/bin/frpc"
 CONFIG_FOLDER="/var/etc/$NAME"
-EXTRA_COMMANDS="pull push"
+EXTRA_COMMANDS="pull push refresh"
 EXTRA_HELP="
 		pull   Import runtime TOML into UCI and restart the service
-		push   Regenerate runtime TOML from UCI and restart the service"
-
-_append_opt() {
-	local file="$1"
-	shift
-
-	local key value
-	for key in "$@"; do
-		if printf '%s' "$key" | grep -q '='; then
-			value="${key#*=}"
-			key="${key%%=*}"
-		else
-			eval "value=\${$key}"
-		fi
-		[ -n "$value" ] || continue
-
-		if printf '%s' "$key" | grep -qE 'addr|ip' && printf '%s' "$value" | grep -q ':'; then
-			value="[$value]"
-		fi
-
-		printf '%s = %s\n' "$key" "$value" >> "$file"
-	done
-}
-
-_append_list() {
-	local file="$1"
-	local key="$2"
-	shift 2
-
-	local item
-	for item in "$@"; do
-		[ -n "$item" ] || continue
-		printf '%s\n' "$item" >> "$file"
-	done
-}
-
-_append_common() {
-	local section="$1"
-	local file="$2"
-
-	config_get server_addr "$section" server_addr
-	config_get server_port "$section" server_port
-	config_get http_proxy "$section" http_proxy
-	config_get log_file "$section" log_file
-	config_get log_level "$section" log_level
-	config_get log_max_days "$section" log_max_days
-	config_get disable_log_color "$section" disable_log_color
-	config_get auth_method "$section" auth_method token
-	config_get token "$section" token
-	config_get oidc_client_id "$section" oidc_client_id
-	config_get oidc_client_secret "$section" oidc_client_secret
-	config_get oidc_audience "$section" oidc_audience
-	config_get oidc_token_endpoint_url "$section" oidc_token_endpoint_url
-	config_get admin_addr "$section" admin_addr
-	config_get admin_port "$section" admin_port
-	config_get admin_user "$section" admin_user
-	config_get admin_pwd "$section" admin_pwd
-	config_get assets_dir "$section" assets_dir
-	config_get tcp_mux "$section" tcp_mux
-	config_get user "$section" user
-	config_get login_fail_exit "$section" login_fail_exit
-	config_get protocol "$section" protocol
-	config_get tls_enable "$section" tls_enable
-	config_get heartbeat_interval "$section" heartbeat_interval
-	config_get heartbeat_timeout "$section" heartbeat_timeout
-
-	_append_opt "$file" \
-		server_addr server_port http_proxy log_file log_level log_max_days \
-		disable_log_color auth.method=auth_method admin_addr admin_port \
-		admin_user admin_pwd assets_dir tcp_mux user login_fail_exit \
-		protocol tls_enable heartbeat_interval heartbeat_timeout
-
-	case "$auth_method" in
-		oidc)
-			_append_opt "$file" \
-				auth.oidc.clientID=oidc_client_id \
-				auth.oidc.clientSecret=oidc_client_secret \
-				auth.oidc.audience=oidc_audience \
-				auth.oidc.tokenEndpointURL=oidc_token_endpoint_url
-			;;
-		*)
-			_append_opt "$file" token
-			;;
-	esac
-}
-
-_append_proxy() {
-	local section="$1"
-	local file="$2"
-
-	[ "$section" = "common" ] && return 0
-
-	config_get name "$section" name
-	[ -n "$name" ] || return 0
-
-	config_get type "$section" type
-	config_get use_encryption "$section" use_encryption
-	config_get use_compression "$section" use_compression
-	config_get local_ip "$section" local_ip
-	config_get local_port "$section" local_port
-	config_get remote_port "$section" remote_port
-	config_get role "$section" role
-	config_get server_name "$section" server_name
-	config_get bind_addr "$section" bind_addr
-	config_get bind_port "$section" bind_port
-	config_get sk "$section" sk
-	config_get http_user "$section" http_user
-	config_get http_pwd "$section" http_pwd
-	config_get subdomain "$section" subdomain
-	config_get custom_domains "$section" custom_domains
-	config_get locations "$section" locations
-	config_get host_header_rewrite "$section" host_header_rewrite
-	config_get proxy_protocol_version "$section" proxy_protocol_version
-	config_get group "$section" group
-	config_get group_key "$section" group_key
-	config_get health_check_type "$section" health_check_type
-	config_get health_check_url "$section" health_check_url
-	config_get health_check_timeout_s "$section" health_check_timeout_s
-	config_get health_check_max_failed "$section" health_check_max_failed
-	config_get health_check_interval_s "$section" health_check_interval_s
-	config_get plugin "$section" plugin
-	config_get plugin_http_user "$section" plugin_http_user
-	config_get plugin_http_passwd "$section" plugin_http_passwd
-	config_get plugin_user "$section" plugin_user
-	config_get plugin_passwd "$section" plugin_passwd
-	config_get plugin_unix_path "$section" plugin_unix_path
-	config_get plugin_local_addr "$section" plugin_local_addr
-	config_get plugin_local_path "$section" plugin_local_path
-	config_get plugin_strip_prefix "$section" plugin_strip_prefix
-	config_get plugin_crt_path "$section" plugin_crt_path
-	config_get plugin_key_path "$section" plugin_key_path
-	config_get plugin_host_header_rewrite "$section" plugin_host_header_rewrite
-	config_get plugin_output_buffer_size "$section" plugin_output_buffer_size
-
-	printf '\n[%s]\n' "$name" >> "$file"
-	_append_opt "$file" \
-		type use_encryption use_compression local_ip local_port remote_port role \
-		server_name bind_addr bind_port sk http_user http_pwd subdomain \
-		custom_domains locations host_header_rewrite proxy_protocol_version \
-		group group_key health_check_type health_check_url health_check_timeout_s \
-		health_check_max_failed health_check_interval_s plugin plugin_http_user \
-		plugin_http_passwd plugin_user plugin_passwd plugin_unix_path \
-		plugin_local_addr plugin_local_path plugin_strip_prefix plugin_crt_path \
-		plugin_key_path plugin_host_header_rewrite plugin_output_buffer_size
-}
+		push   Regenerate runtime TOML from UCI and restart the service
+		refresh Apply proxy, visitor and certificate changes without a restart (needs admin_port)"
 
 _load_env() {
 	local env="$1"
 	[ -n "$env" ] || return 0
 	procd_append_param env "$env"
-}
-
-_load_include() {
-	local file="$1"
-	[ -f "$file" ] || return 0
-	cat "$file" >> "$2"
 }
 
 _trim_ws() {
@@ -181,6 +32,12 @@ _toml_escape() {
 
 _toml_quote() {
 	printf '"%s"' "$(_toml_escape "$1")"
+}
+
+_toml_unquote() {
+	local value="${1#\"}"
+
+	printf '%s' "${value%\"}" | sed 's/\\\(["\\]\)/\1/g'
 }
 
 _toml_write_string() {
@@ -289,22 +146,42 @@ _toml_collect_include_item() {
 	_toml_collect_list_item "$1"
 }
 
+_append_extra() {
+	local item="$1"
+	local file="$2"
+
+	[ -n "$item" ] || return 0
+
+	# frp TOML keys are camelCase; snake_case ones are leftovers of the old INI format,
+	# which frp rejects at startup.
+	if printf '%s' "$item" | grep -qE '^[[:space:]]*[a-z0-9]+(_[a-z0-9]+)+[[:space:]]*='; then
+		logger -t "$NAME" -p daemon.warn "Ignored additional setting in legacy INI format: ${item%%=*}"
+		return 0
+	fi
+
+	printf '%s\n' "$item" >> "$file"
+}
+
 _find_proxy_section_by_name() {
 	local section="$1"
 	local target="$2"
-	local name
+	local kind="$3"
+	local name role
 
 	[ -n "$SYNC_PROXY_SECTION" ] && return 0
 
 	config_get name "$section" name
-	[ "$name" = "$target" ] && SYNC_PROXY_SECTION="$section"
+	config_get role "$section" role
+	[ "$role" = "visitor" ] || role="proxy"
+	[ "$name" = "$target" ] && [ "$role" = "$kind" ] && SYNC_PROXY_SECTION="$section"
 }
 
 _sync_proxy_section() {
 	local name="$1"
+	local kind="$2"
 
 	SYNC_PROXY_SECTION=""
-	config_foreach _find_proxy_section_by_name conf "$name"
+	config_foreach _find_proxy_section_by_name conf "$name" "$kind"
 	if [ -n "$SYNC_PROXY_SECTION" ]; then
 		printf '%s' "$SYNC_PROXY_SECTION"
 		return 0
@@ -317,7 +194,7 @@ _sync_proxy_section() {
 
 _sync_common_option() {
 	case "$1" in
-		server_addr|server_port|http_proxy|log_file|log_level|log_max_days|disable_log_color|auth_method|token|oidc_client_id|oidc_client_secret|oidc_audience|oidc_token_endpoint_url|admin_addr|admin_port|admin_user|admin_pwd|assets_dir|tcp_mux|user|login_fail_exit|protocol|tls_enable|heartbeat_interval|heartbeat_timeout|allow_ports|conf_inc|store_enable|store_path)
+		server_addr|server_port|http_proxy|log_file|log_level|log_max_days|disable_log_color|auth_method|token|oidc_client_id|oidc_client_secret|oidc_audience|oidc_token_endpoint_url|admin_addr|admin_port|admin_user|admin_pwd|assets_dir|tcp_mux|user|login_fail_exit|protocol|tls_enable|heartbeat_interval|heartbeat_timeout|allow_ports|conf_inc|store_enable|store_path|wire_protocol|tls_cert_file|tls_key_file|tls_trusted_ca_file|tls_use_system_ca|tls_server_name|metrics_addr|metrics_port|metrics_user|metrics_pwd|metrics_pprof_enable|metrics_tls_cert_file|metrics_tls_key_file)
 			printf '%s' "$1"
 			;;
 		auth.method)
@@ -395,6 +272,45 @@ _sync_common_option() {
 		store.path)
 			printf '%s' 'store_path'
 			;;
+		transport.wireProtocol)
+			printf '%s' 'wire_protocol'
+			;;
+		transport.tls.certFile)
+			printf '%s' 'tls_cert_file'
+			;;
+		transport.tls.keyFile)
+			printf '%s' 'tls_key_file'
+			;;
+		transport.tls.trustedCaFile)
+			printf '%s' 'tls_trusted_ca_file'
+			;;
+		transport.tls.useSystemCa)
+			printf '%s' 'tls_use_system_ca'
+			;;
+		transport.tls.serverName)
+			printf '%s' 'tls_server_name'
+			;;
+		metricsServer.addr)
+			printf '%s' 'metrics_addr'
+			;;
+		metricsServer.port)
+			printf '%s' 'metrics_port'
+			;;
+		metricsServer.user)
+			printf '%s' 'metrics_user'
+			;;
+		metricsServer.password)
+			printf '%s' 'metrics_pwd'
+			;;
+		metricsServer.pprofEnable)
+			printf '%s' 'metrics_pprof_enable'
+			;;
+		metricsServer.tls.certFile)
+			printf '%s' 'metrics_tls_cert_file'
+			;;
+		metricsServer.tls.keyFile)
+			printf '%s' 'metrics_tls_key_file'
+			;;
 		*)
 			return 1
 			;;
@@ -426,7 +342,9 @@ _append_common() {
 	local section="$1"
 	local file="$2"
 	local auth_method token oidc_client_id oidc_client_secret oidc_audience oidc_token_endpoint_url
-	local includes
+	local wire_protocol tls_cert_file tls_key_file tls_trusted_ca_file tls_use_system_ca tls_server_name
+	local metrics_addr metrics_port metrics_user metrics_pwd metrics_pprof_enable
+	local metrics_tls_cert_file metrics_tls_key_file
 
 	config_get server_addr "$section" server_addr
 	config_get server_port "$section" server_port
@@ -450,11 +368,22 @@ _append_common() {
 	config_get user "$section" user
 	config_get_bool login_fail_exit "$section" login_fail_exit 1
 	config_get protocol "$section" protocol
+	config_get wire_protocol "$section" wire_protocol
 	config_get_bool tls_enable "$section" tls_enable 0
+	config_get tls_cert_file "$section" tls_cert_file
+	config_get tls_key_file "$section" tls_key_file
+	config_get tls_trusted_ca_file "$section" tls_trusted_ca_file
+	config_get_bool tls_use_system_ca "$section" tls_use_system_ca 0
+	config_get tls_server_name "$section" tls_server_name
 	config_get heartbeat_interval "$section" heartbeat_interval
 	config_get heartbeat_timeout "$section" heartbeat_timeout
-	config_get_bool store_enable "$section" store_enable 0
-	config_get store_path "$section" store_path
+	config_get metrics_addr "$section" metrics_addr
+	config_get metrics_port "$section" metrics_port 0
+	config_get metrics_user "$section" metrics_user
+	config_get metrics_pwd "$section" metrics_pwd
+	config_get_bool metrics_pprof_enable "$section" metrics_pprof_enable 0
+	config_get metrics_tls_cert_file "$section" metrics_tls_cert_file
+	config_get metrics_tls_key_file "$section" metrics_tls_key_file
 
 	_toml_write_string "$file" serverAddr "$server_addr"
 	_toml_write_int "$file" serverPort "$server_port"
@@ -486,9 +415,29 @@ _append_common() {
 	_toml_write_string "$file" user "$user"
 	_toml_write_bool "$file" loginFailExit "$login_fail_exit"
 	_toml_write_string "$file" transport.protocol "$protocol"
+	_toml_write_string "$file" transport.wireProtocol "$wire_protocol"
 	_toml_write_bool "$file" transport.tls.enable "$tls_enable"
+	if [ "$tls_enable" = "1" ] || [ "$protocol" = "wss" ]; then
+		_toml_write_string "$file" transport.tls.certFile "$tls_cert_file"
+		_toml_write_string "$file" transport.tls.keyFile "$tls_key_file"
+		_toml_write_string "$file" transport.tls.trustedCaFile "$tls_trusted_ca_file"
+		_toml_write_bool "$file" transport.tls.useSystemCa "$tls_use_system_ca"
+		_toml_write_string "$file" transport.tls.serverName "$tls_server_name"
+	fi
 	_toml_write_int "$file" transport.heartbeatInterval "$heartbeat_interval"
 	_toml_write_int "$file" transport.heartbeatTimeout "$heartbeat_timeout"
+
+	if [ "${metrics_port:-0}" != "0" ]; then
+		_toml_write_string "$file" metricsServer.addr "$metrics_addr"
+		_toml_write_int "$file" metricsServer.port "$metrics_port"
+		_toml_write_string "$file" metricsServer.user "$metrics_user"
+		_toml_write_string "$file" metricsServer.password "$metrics_pwd"
+		_toml_write_bool "$file" metricsServer.pprofEnable "$metrics_pprof_enable"
+		_toml_write_string "$file" metricsServer.tls.certFile "$metrics_tls_cert_file"
+		_toml_write_string "$file" metricsServer.tls.keyFile "$metrics_tls_key_file"
+	fi
+
+	config_list_foreach "$section" _ _append_extra "$file"
 
 	TOML_LIST=
 	config_list_foreach main conf_inc _toml_collect_include_item
@@ -506,12 +455,13 @@ _append_proxy() {
 	[ -n "$name" ] || return 0
 
 	local type use_encryption use_compression local_ip local_port remote_port role server_name bind_addr bind_port sk
-	local http_user http_pwd subdomain custom_domains locations proxy_protocol_version group group_key
+	local enabled server_user allow_users
+	local http_user http_pwd subdomain custom_domains locations host_header_rewrite proxy_protocol_version group group_key
 	local health_check_type health_check_url health_check_timeout_s health_check_max_failed health_check_interval_s
 	local plugin plugin_http_user plugin_http_passwd plugin_user plugin_passwd plugin_unix_path plugin_local_addr
 	local plugin_local_path plugin_strip_prefix plugin_crt_path plugin_key_path plugin_host_header_rewrite
-	local plugin_output_buffer_size
 
+	config_get_bool enabled "$section" enabled 1
 	config_get type "$section" type
 	config_get_bool use_encryption "$section" use_encryption 0
 	config_get_bool use_compression "$section" use_compression 0
@@ -520,6 +470,8 @@ _append_proxy() {
 	config_get remote_port "$section" remote_port
 	config_get role "$section" role
 	config_get server_name "$section" server_name
+	config_get server_user "$section" server_user
+	config_get allow_users "$section" allow_users
 	config_get bind_addr "$section" bind_addr
 	config_get bind_port "$section" bind_port
 	config_get sk "$section" sk
@@ -528,6 +480,7 @@ _append_proxy() {
 	config_get subdomain "$section" subdomain
 	config_get custom_domains "$section" custom_domains
 	config_get locations "$section" locations
+	config_get host_header_rewrite "$section" host_header_rewrite
 	config_get proxy_protocol_version "$section" proxy_protocol_version
 	config_get group "$section" group
 	config_get group_key "$section" group_key
@@ -548,38 +501,53 @@ _append_proxy() {
 	config_get plugin_crt_path "$section" plugin_crt_path
 	config_get plugin_key_path "$section" plugin_key_path
 	config_get plugin_host_header_rewrite "$section" plugin_host_header_rewrite
-	config_get plugin_output_buffer_size "$section" plugin_output_buffer_size
+
+	case "$type:$role" in
+		stcp:visitor|sudp:visitor|xtcp:visitor)
+			printf '\n[[visitors]]\n' >> "$file"
+			_toml_write_string "$file" name "$name"
+			_toml_write_string "$file" type "$type"
+			[ "$enabled" = "0" ] && _toml_write_bool "$file" enabled 0
+			_toml_write_bool "$file" transport.useEncryption "$use_encryption"
+			_toml_write_bool "$file" transport.useCompression "$use_compression"
+			_toml_write_string "$file" serverName "$server_name"
+			_toml_write_string "$file" serverUser "$server_user"
+			_toml_write_string "$file" secretKey "$sk"
+			_toml_write_string "$file" bindAddr "$bind_addr"
+			_toml_write_int "$file" bindPort "$bind_port"
+			return 0
+			;;
+	esac
 
 	printf '\n[[proxies]]\n' >> "$file"
 	_toml_write_string "$file" name "$name"
 	_toml_write_string "$file" type "$type"
+	[ "$enabled" = "0" ] && _toml_write_bool "$file" enabled 0
 	_toml_write_bool "$file" transport.useEncryption "$use_encryption"
 	_toml_write_bool "$file" transport.useCompression "$use_compression"
 	_toml_write_string "$file" localIP "$local_ip"
 	_toml_write_int "$file" localPort "$local_port"
 	_toml_write_int "$file" remotePort "$remote_port"
-	_toml_write_string "$file" role "$role"
-	_toml_write_string "$file" serverName "$server_name"
-	_toml_write_string "$file" bindAddr "$bind_addr"
-	_toml_write_int "$file" bindPort "$bind_port"
 	_toml_write_string "$file" secretKey "$sk"
+	_toml_write_csv_array "$file" allowUsers "$allow_users"
 	_toml_write_string "$file" httpUser "$http_user"
 	_toml_write_string "$file" httpPassword "$http_pwd"
 	_toml_write_string "$file" subdomain "$subdomain"
 	_toml_write_csv_array "$file" customDomains "$custom_domains"
 	_toml_write_csv_array "$file" locations "$locations"
+	_toml_write_string "$file" hostHeaderRewrite "$host_header_rewrite"
 	_toml_write_string "$file" transport.proxyProtocolVersion "$proxy_protocol_version"
 	_toml_write_string "$file" loadBalancer.group "$group"
 	_toml_write_string "$file" loadBalancer.groupKey "$group_key"
 	_toml_write_string "$file" healthCheck.type "$health_check_type"
-	_toml_write_string "$file" healthCheck.url "$health_check_url"
+	_toml_write_string "$file" healthCheck.path "$health_check_url"
 	_toml_write_int "$file" healthCheck.timeoutSeconds "$health_check_timeout_s"
 	_toml_write_int "$file" healthCheck.maxFailed "$health_check_max_failed"
 	_toml_write_int "$file" healthCheck.intervalSeconds "$health_check_interval_s"
 	_toml_write_string "$file" plugin.type "$plugin"
 	_toml_write_string "$file" plugin.httpUser "$plugin_http_user"
 	_toml_write_string "$file" plugin.httpPassword "$plugin_http_passwd"
-	_toml_write_string "$file" plugin.user "$plugin_user"
+	_toml_write_string "$file" plugin.username "$plugin_user"
 	_toml_write_string "$file" plugin.password "$plugin_passwd"
 	_toml_write_string "$file" plugin.unixPath "$plugin_unix_path"
 	_toml_write_string "$file" plugin.localAddr "$plugin_local_addr"
@@ -588,12 +556,11 @@ _append_proxy() {
 	_toml_write_string "$file" plugin.crtPath "$plugin_crt_path"
 	_toml_write_string "$file" plugin.keyPath "$plugin_key_path"
 	_toml_write_string "$file" plugin.hostHeaderRewrite "$plugin_host_header_rewrite"
-	_toml_write_int "$file" plugin.outputBufferSize "$plugin_output_buffer_size"
 }
 
 _sync_proxy_option() {
 	case "$1" in
-		name|type|use_encryption|use_compression|local_ip|local_port|remote_port|role|server_name|bind_addr|bind_port|sk|http_user|http_pwd|subdomain|custom_domains|locations|proxy_protocol_version|group|group_key|health_check_type|health_check_url|health_check_timeout_s|health_check_max_failed|health_check_interval_s|plugin|plugin_http_user|plugin_http_passwd|plugin_user|plugin_passwd|plugin_unix_path|plugin_local_addr|plugin_local_path|plugin_strip_prefix|plugin_crt_path|plugin_key_path|plugin_host_header_rewrite|plugin_output_buffer_size)
+		name|type|use_encryption|use_compression|local_ip|local_port|remote_port|role|server_name|bind_addr|bind_port|sk|http_user|http_pwd|subdomain|custom_domains|locations|proxy_protocol_version|group|group_key|health_check_type|health_check_url|health_check_timeout_s|health_check_max_failed|health_check_interval_s|plugin|plugin_http_user|plugin_http_passwd|plugin_user|plugin_passwd|plugin_unix_path|plugin_local_addr|plugin_local_path|plugin_strip_prefix|plugin_crt_path|plugin_key_path|plugin_host_header_rewrite|enabled|server_user|allow_users|host_header_rewrite)
 			printf '%s' "$1"
 			;;
 		transport.useEncryption)
@@ -613,6 +580,15 @@ _sync_proxy_option() {
 			;;
 		serverName)
 			printf '%s' 'server_name'
+			;;
+		serverUser)
+			printf '%s' 'server_user'
+			;;
+		allowUsers)
+			printf '%s' 'allow_users'
+			;;
+		hostHeaderRewrite)
+			printf '%s' 'host_header_rewrite'
 			;;
 		bindAddr)
 			printf '%s' 'bind_addr'
@@ -641,7 +617,7 @@ _sync_proxy_option() {
 		healthCheck.type)
 			printf '%s' 'health_check_type'
 			;;
-		healthCheck.url)
+		healthCheck.path)
 			printf '%s' 'health_check_url'
 			;;
 		healthCheck.timeoutSeconds)
@@ -662,7 +638,7 @@ _sync_proxy_option() {
 		plugin.httpPassword)
 			printf '%s' 'plugin_http_passwd'
 			;;
-		plugin.user)
+		plugin.username)
 			printf '%s' 'plugin_user'
 			;;
 		plugin.password)
@@ -689,9 +665,6 @@ _sync_proxy_option() {
 		plugin.hostHeaderRewrite)
 			printf '%s' 'plugin_host_header_rewrite'
 			;;
-		plugin.outputBufferSize)
-			printf '%s' 'plugin_output_buffer_size'
-			;;
 		transport.proxyProtocolVersion)
 			printf '%s' 'proxy_protocol_version'
 			;;
@@ -705,6 +678,7 @@ _sync_main_includes_from_toml() {
 	local value="$1"
 	local item old_ifs
 
+	uci -q delete frpc.main.conf_inc
 	[ -n "$value" ] || return 0
 
 	old_ifs="$IFS"
@@ -782,6 +756,11 @@ _sync_common_from_toml() {
 				current_proxy=""
 				continue
 				;;
+			'[[visitors]]')
+				section="visitor"
+				current_proxy=""
+				continue
+				;;
 			'[store]')
 				section="store"
 				uci -q set 'frpc.common.store_enable=true'
@@ -806,16 +785,22 @@ _sync_common_from_toml() {
 		key="$(_trim_ws "$key")"
 		value="$(_trim_ws "$value")"
 
-		if [ "$section" = "proxy" ]; then
+		if [ "$section" = "proxy" ] || [ "$section" = "visitor" ]; then
 			opt="$(_sync_proxy_option "$key")" || continue
 			case "$key" in
 				name)
 					proxy_name="${value#\"}"
 					proxy_name="${proxy_name%\"}"
-					current_proxy="$(_sync_proxy_section "$proxy_name")" || continue
+					current_proxy="$(_sync_proxy_section "$proxy_name" "$section")" || continue
+					uci -q delete "frpc.$current_proxy.enabled"
+					if [ "$section" = "visitor" ]; then
+						uci -q set "frpc.$current_proxy.role=visitor"
+					else
+						uci -q delete "frpc.$current_proxy.role"
+					fi
 					continue
 					;;
-				customDomains|locations)
+				customDomains|locations|allowUsers)
 					value="${value#[}"
 					value="${value%]}"
 					value="$(printf '%s' "$value" | sed 's/"//g; s/[[:space:]]//g')"
@@ -829,8 +814,7 @@ _sync_common_from_toml() {
 					uci -q set "frpc.$current_proxy.$opt=$value"
 					;;
 				\"*\")
-					value="${value#\"}"
-					value="${value%\"}"
+					value="$(_toml_unquote "$value")"
 					uci -q set "frpc.$current_proxy.$opt=$value"
 					;;
 				\[*\])
@@ -880,8 +864,7 @@ _sync_common_from_toml() {
 				uci -q set "frpc.common.$opt=$value"
 				;;
 			\"*\")
-				value="${value#\"}"
-				value="${value%\"}"
+				value="$(_toml_unquote "$value")"
 				uci -q set "frpc.common.$opt=$value"
 				;;
 			\[*\])
@@ -962,6 +945,15 @@ push() {
 	test -d "$CONFIG_FOLDER" || mkdir -p "$CONFIG_FOLDER"
 	_create_config "$config_file"
 	restart
+}
+
+refresh() {
+	local config_file="$CONFIG_FOLDER/frpc.toml"
+
+	config_load frpc
+	test -d "$CONFIG_FOLDER" || mkdir -p "$CONFIG_FOLDER"
+	_create_config "$config_file"
+	"$BIN" reload -c "$config_file"
 }
 
 reload_service() {

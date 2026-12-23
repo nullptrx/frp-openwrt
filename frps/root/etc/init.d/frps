@@ -6,6 +6,7 @@ USE_PROCD=1
 NAME="frps"
 BIN="/usr/bin/frps"
 CONFIG_FOLDER="/var/etc/$NAME"
+INCLUDE_MARK="# --- additional configs ---"
 EXTRA_COMMANDS="pull push"
 EXTRA_HELP="
 		pull   Import runtime TOML into UCI and restart the service
@@ -24,6 +25,12 @@ _toml_escape() {
 
 _toml_quote() {
 	printf '"%s"' "$(_toml_escape "$1")"
+}
+
+_toml_unquote() {
+	local value="${1#\"}"
+
+	printf '%s' "${value%\"}" | sed 's/\\\(["\\]\)/\1/g'
 }
 
 _toml_write_string() {
@@ -83,6 +90,28 @@ _toml_write_allow_ports() {
 
 	[ -n "$value" ] || return 0
 	old_ifs="$IFS"
+
+	case "$value" in
+		*\{*) ;;
+		*)
+			IFS=,
+			for part in $value; do
+				part="$(printf '%s' "$part" | sed 's/[[:space:]]//g')"
+				[ -n "$part" ] || continue
+				# Anything malformed is passed through so frps refuses to start,
+				# rather than silently allowing every port.
+				case "$part" in
+					*-*) result="${result}${sep}{ start = ${part%%-*}, end = ${part#*-} }" ;;
+					*) result="${result}${sep}{ single = $part }" ;;
+				esac
+				sep=", "
+			done
+			IFS="$old_ifs"
+			[ -n "$result" ] && printf 'allowPorts = [%s]\n' "$result" >> "$file"
+			return 0
+			;;
+	esac
+
 	IFS='}'
 	for part in $value; do
 		part="$(_trim_ws "${part#\{}")"
@@ -109,14 +138,28 @@ _toml_write_allow_ports() {
 	printf 'allowPorts = [%s]\n' "$result" >> "$file"
 }
 
-_toml_collect_item() {
+_append_extra() {
 	local item="$1"
+	local file="$2"
+
 	[ -n "$item" ] || return 0
-	if [ -n "$TOML_LIST" ]; then
-		TOML_LIST="$TOML_LIST, $(_toml_quote "$item")"
-	else
-		TOML_LIST="$(_toml_quote "$item")"
+
+	# frp TOML keys are camelCase; snake_case ones are leftovers of the old INI format,
+	# which frp rejects at startup.
+	if printf '%s' "$item" | grep -qE '^[[:space:]]*[a-z0-9]+(_[a-z0-9]+)+[[:space:]]*='; then
+		logger -t "$NAME" -p daemon.warn "Ignored additional setting in legacy INI format: ${item%%=*}"
+		return 0
 	fi
+
+	printf '%s\n' "$item" >> "$file"
+}
+
+# frps has no "includes" option, so additional files are appended to the runtime config.
+_append_include() {
+	[ -f "$1" ] || return 0
+	printf '%s\n' "$INCLUDE_MARK" >> "$2"
+	cat "$1" >> "$2"
+	printf '\n' >> "$2"
 }
 
 _load_env() {
@@ -128,15 +171,17 @@ _load_env() {
 _append_common() {
 	local section="$1"
 	local file="$2"
-	local bind_addr bind_port bind_udp_port kcp_bind_port quic_bind_port proxy_bind_addr
+	local bind_addr bind_port kcp_bind_port quic_bind_port proxy_bind_addr
 	local vhost_http_port vhost_https_port vhost_http_timeout dashboard_addr dashboard_port dashboard_user
 	local dashboard_pwd dashboard_tls_mode dashboard_tls_cert_file dashboard_tls_key_file assets_dir
 	local log_file log_level log_max_days disable_log_color auth_method token oidc_issuer oidc_audience
 	local subdomain_host tcp_mux custom_404_page allow_ports max_ports_per_client heartbeat_timeout
+	local tls_force tls_cert_file tls_key_file tls_trusted_ca_file
+	local metrics_addr metrics_port metrics_user metrics_pwd metrics_pprof_enable
+	local metrics_tls_cert_file metrics_tls_key_file
 
 	config_get bind_addr "$section" bind_addr
 	config_get bind_port "$section" bind_port
-	config_get bind_udp_port "$section" bind_udp_port
 	config_get kcp_bind_port "$section" kcp_bind_port
 	config_get quic_bind_port "$section" quic_bind_port
 	config_get proxy_bind_addr "$section" proxy_bind_addr
@@ -165,10 +210,20 @@ _append_common() {
 	config_get allow_ports "$section" allow_ports
 	config_get max_ports_per_client "$section" max_ports_per_client
 	config_get heartbeat_timeout "$section" heartbeat_timeout
+	config_get_bool tls_force "$section" tls_force 0
+	config_get tls_cert_file "$section" tls_cert_file
+	config_get tls_key_file "$section" tls_key_file
+	config_get tls_trusted_ca_file "$section" tls_trusted_ca_file
+	config_get metrics_addr "$section" metrics_addr
+	config_get metrics_port "$section" metrics_port 0
+	config_get metrics_user "$section" metrics_user
+	config_get metrics_pwd "$section" metrics_pwd
+	config_get_bool metrics_pprof_enable "$section" metrics_pprof_enable 0
+	config_get metrics_tls_cert_file "$section" metrics_tls_cert_file
+	config_get metrics_tls_key_file "$section" metrics_tls_key_file
 
 	_toml_write_string "$file" bindAddr "$bind_addr"
 	_toml_write_int "$file" bindPort "$bind_port"
-	_toml_write_int "$file" bindUdpPort "$bind_udp_port"
 	_toml_write_int "$file" kcpBindPort "$kcp_bind_port"
 	_toml_write_int "$file" quicBindPort "$quic_bind_port"
 	_toml_write_string "$file" proxyBindAddr "$proxy_bind_addr"
@@ -179,9 +234,10 @@ _append_common() {
 	_toml_write_int "$file" webServer.port "$dashboard_port"
 	_toml_write_string "$file" webServer.user "$dashboard_user"
 	_toml_write_string "$file" webServer.password "$dashboard_pwd"
-	_toml_write_bool "$file" webServer.tls.enable "$dashboard_tls_mode"
-	_toml_write_string "$file" webServer.tls.certFile "$dashboard_tls_cert_file"
-	_toml_write_string "$file" webServer.tls.keyFile "$dashboard_tls_key_file"
+	if [ "$dashboard_tls_mode" = "1" ]; then
+		_toml_write_string "$file" webServer.tls.certFile "$dashboard_tls_cert_file"
+		_toml_write_string "$file" webServer.tls.keyFile "$dashboard_tls_key_file"
+	fi
 	_toml_write_string "$file" webServer.assetsDir "$assets_dir"
 	_toml_write_string "$file" log.to "$log_file"
 	_toml_write_string "$file" log.level "$log_level"
@@ -199,21 +255,33 @@ _append_common() {
 			;;
 	esac
 
-	_toml_write_string "$file" subdomainHost "$subdomain_host"
+	_toml_write_string "$file" subDomainHost "$subdomain_host"
 	_toml_write_bool "$file" transport.tcpMux "$tcp_mux"
 	_toml_write_string "$file" custom404Page "$custom_404_page"
 	_toml_write_allow_ports "$file" "$allow_ports"
 	_toml_write_int "$file" maxPortsPerClient "$max_ports_per_client"
 	_toml_write_int "$file" transport.heartbeatTimeout "$heartbeat_timeout"
+	_toml_write_bool "$file" transport.tls.force "$tls_force"
+	_toml_write_string "$file" transport.tls.certFile "$tls_cert_file"
+	_toml_write_string "$file" transport.tls.keyFile "$tls_key_file"
+	_toml_write_string "$file" transport.tls.trustedCaFile "$tls_trusted_ca_file"
 
-	TOML_LIST=
-	config_list_foreach main conf_inc _toml_collect_item
-	[ -n "$TOML_LIST" ] && printf 'includes = [%s]\n' "$TOML_LIST" >> "$file"
+	if [ "${metrics_port:-0}" != "0" ]; then
+		_toml_write_string "$file" metricsServer.addr "$metrics_addr"
+		_toml_write_int "$file" metricsServer.port "$metrics_port"
+		_toml_write_string "$file" metricsServer.user "$metrics_user"
+		_toml_write_string "$file" metricsServer.password "$metrics_pwd"
+		_toml_write_bool "$file" metricsServer.pprofEnable "$metrics_pprof_enable"
+		_toml_write_string "$file" metricsServer.tls.certFile "$metrics_tls_cert_file"
+		_toml_write_string "$file" metricsServer.tls.keyFile "$metrics_tls_key_file"
+	fi
+
+	config_list_foreach "$section" _ _append_extra "$file"
 }
 
 _sync_common_option() {
 	case "$1" in
-		bind_addr|bind_port|bind_udp_port|kcp_bind_port|quic_bind_port|proxy_bind_addr|vhost_http_port|vhost_https_port|vhost_http_timeout|dashboard_addr|dashboard_port|dashboard_user|dashboard_pwd|dashboard_tls_mode|dashboard_tls_cert_file|dashboard_tls_key_file|assets_dir|log_file|log_level|log_max_days|disable_log_color|auth_method|token|oidc_issuer|oidc_audience|subdomain_host|tcp_mux|custom_404_page|allow_ports|max_ports_per_client|heartbeat_timeout|conf_inc)
+		bind_addr|bind_port|kcp_bind_port|quic_bind_port|proxy_bind_addr|vhost_http_port|vhost_https_port|vhost_http_timeout|dashboard_addr|dashboard_port|dashboard_user|dashboard_pwd|dashboard_tls_mode|dashboard_tls_cert_file|dashboard_tls_key_file|assets_dir|log_file|log_level|log_max_days|disable_log_color|auth_method|token|oidc_issuer|oidc_audience|subdomain_host|tcp_mux|custom_404_page|allow_ports|max_ports_per_client|heartbeat_timeout|tls_force|tls_cert_file|tls_key_file|tls_trusted_ca_file|metrics_addr|metrics_port|metrics_user|metrics_pwd|metrics_pprof_enable|metrics_tls_cert_file|metrics_tls_key_file)
 			printf '%s' "$1"
 			;;
 		auth.method)
@@ -224,9 +292,6 @@ _sync_common_option() {
 			;;
 		bindPort)
 			printf '%s' 'bind_port'
-			;;
-		bindUdpPort)
-			printf '%s' 'bind_udp_port'
 			;;
 		kcpBindPort)
 			printf '%s' 'kcp_bind_port'
@@ -258,9 +323,6 @@ _sync_common_option() {
 		webServer.password)
 			printf '%s' 'dashboard_pwd'
 			;;
-		webServer.tls.enable)
-			printf '%s' 'dashboard_tls_mode'
-			;;
 		webServer.tls.certFile)
 			printf '%s' 'dashboard_tls_cert_file'
 			;;
@@ -291,7 +353,7 @@ _sync_common_option() {
 		auth.oidc.audience)
 			printf '%s' 'oidc_audience'
 			;;
-		subdomainHost)
+		subDomainHost|subdomainHost)
 			printf '%s' 'subdomain_host'
 			;;
 		transport.tcpMux)
@@ -309,28 +371,43 @@ _sync_common_option() {
 		transport.heartbeatTimeout)
 			printf '%s' 'heartbeat_timeout'
 			;;
+		transport.tls.force)
+			printf '%s' 'tls_force'
+			;;
+		transport.tls.certFile)
+			printf '%s' 'tls_cert_file'
+			;;
+		transport.tls.keyFile)
+			printf '%s' 'tls_key_file'
+			;;
+		transport.tls.trustedCaFile)
+			printf '%s' 'tls_trusted_ca_file'
+			;;
+		metricsServer.addr)
+			printf '%s' 'metrics_addr'
+			;;
+		metricsServer.port)
+			printf '%s' 'metrics_port'
+			;;
+		metricsServer.user)
+			printf '%s' 'metrics_user'
+			;;
+		metricsServer.password)
+			printf '%s' 'metrics_pwd'
+			;;
+		metricsServer.pprofEnable)
+			printf '%s' 'metrics_pprof_enable'
+			;;
+		metricsServer.tls.certFile)
+			printf '%s' 'metrics_tls_cert_file'
+			;;
+		metricsServer.tls.keyFile)
+			printf '%s' 'metrics_tls_key_file'
+			;;
 		*)
 			return 1
 			;;
 	esac
-}
-
-_sync_main_includes_from_toml() {
-	local value="$1"
-	local item old_ifs
-
-	[ -n "$value" ] || return 0
-
-	old_ifs="$IFS"
-	IFS=,
-	for item in $value; do
-		item="$(_trim_ws "$item")"
-		item="${item#\"}"
-		item="${item%\"}"
-		[ -n "$item" ] || continue
-		uci -q add_list "frps.main.conf_inc=$item"
-	done
-	IFS="$old_ifs"
 }
 
 _sync_allow_ports_from_toml() {
@@ -380,6 +457,9 @@ _sync_common_from_toml() {
 	while IFS= read -r line || [ -n "$line" ]; do
 		line="${line%$'\r'}"
 
+		# Settings from additional config files must not leak into UCI.
+		[ "$line" = "$INCLUDE_MARK" ] && break
+
 		case "$line" in
 			''|\#*|';'*)
 				continue
@@ -425,12 +505,8 @@ _sync_common_from_toml() {
 		fi
 
 		case "$key" in
-			includes)
-				value="${value#[}"
-				value="${value%]}"
-				value="$(printf '%s' "$value" | sed 's/"//g; s/[[:space:]]//g')"
-				_sync_main_includes_from_toml "$value"
-				continue
+			webServer.tls.certFile)
+				uci -q set 'frps.common.dashboard_tls_mode=true'
 				;;
 			allowPorts)
 				value="${value#[}"
@@ -446,8 +522,7 @@ _sync_common_from_toml() {
 				[ -n "$value" ] && uci -q set "frps.common.$opt=$value"
 				;;
 			\"*\")
-				value="${value#\"}"
-				value="${value%\"}"
+				value="$(_toml_unquote "$value")"
 				uci -q set "frps.common.$opt=$value"
 				;;
 			*)
@@ -465,9 +540,7 @@ _create_config() {
 	tmp="$(mktemp /tmp/frps-XXXXXX)"
 
 	_append_common "common" "$tmp"
-	TOML_LIST=
-	config_list_foreach main conf_inc _toml_collect_item
-	[ -n "$TOML_LIST" ] && printf 'includes = [%s]\n' "$TOML_LIST" >> "$tmp"
+	config_list_foreach main conf_inc _append_include "$tmp"
 
 	sed '/^$/d' "$tmp" > "$out"
 	rm -f "$tmp"

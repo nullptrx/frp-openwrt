@@ -21,7 +21,6 @@ const commonConf = [
 	[form.Flag, 'enabled', _('Enable'), _('Enable or disable the frp server service.'), {datatype: 'bool', rmempty: false}],
 	[form.Value, 'bind_addr', _('Bind address'), _('BindAddr specifies the address that the server binds to.<br />By default, this value is "0.0.0.0".'), {datatype: 'ipaddr', rmempty: false}],
 	[form.Value, 'bind_port', _('Bind port'), _('BindPort specifies the port that the server listens on.<br />By default, this value is 7000.'), {datatype: 'port', rmempty: false}],
-	[form.Value, 'bind_udp_port', _('UDP bind port'), _('BindUdpPort specifies the UDP port that the server listens on. If this value is 0, the server will not listen for UDP connections.<br />By default, this value is 0.'), {datatype: 'port', rmempty: false}],
 	[form.Value, 'kcp_bind_port', _('KCP bind port'), _('BindKcpPort specifies the KCP port that the server listens on. If this value is 0, the server will not listen for KCP connections.<br />By default, this value is 0.'), {datatype: 'port', rmempty: false}],
 	[form.Value, 'quic_bind_port', _('QUIC bind port'), _('BindQuicPort specifies the QUIC port that the server listens on. If this value is 0, the server will not listen for QUIC connections.<br />By default, this value is 0.'), {datatype: 'port', rmempty: false}],
 	[form.Value, 'proxy_bind_addr', _('Proxy bind address'), _('ProxyBindAddr specifies the address that the proxy binds to. This value may be the same as BindAddr.<br />By default, this value is "0.0.0.0".'), {datatype: 'ipaddr', rmempty: false}],
@@ -45,12 +44,26 @@ const commonConf = [
 	[form.Value, 'oidc_issuer', _('OIDC issuer'), _('Auth.oidc.issuer specifies the issuer URL used to verify OIDC tokens.'), {rmempty: false, depends: {auth_method: 'oidc'}, retain: true}],
 	[form.Value, 'oidc_audience', _('OIDC audience'), _('Auth.oidc.audience specifies the audience claim expected in OIDC tokens.'), {rmempty: false, depends: {auth_method: 'oidc'}, retain: true}],
 	[form.Value, 'subdomain_host', _('Subdomain host'), _('SubDomainHost specifies the domain that will be attached to sub-domains requested by the client when using Vhost proxying. For example, if this value is set to "frps.com" and the client requested the subdomain "test", the resulting URL would be "test.frps.com".<br />By default, this value is "".'), {rmempty: false}],
+	[form.Flag, 'tls_force', _('Force TLS'), _('Only accept clients that connect with TLS.'), {datatype: 'bool', rmempty: false}],
+	[form.Value, 'tls_cert_file', _('TLS certificate'), _('Certificate presented to clients. It is needed when clients verify the server.<br />By default, a self-signed certificate is generated.'), {datatype: 'filepath', rmempty: false}],
+	[form.Value, 'tls_key_file', _('TLS private key'), undefined, {datatype: 'filepath', rmempty: false}],
+	[form.Value, 'tls_trusted_ca_file', _('Trusted CA file'), _('Only accept clients with a certificate signed by this CA.'), {datatype: 'filepath', rmempty: false}],
 	[form.Flag, 'tcp_mux', _('TCP mux'), _('TcpMux toggles TCP stream multiplexing. This allows multiple requests from a client to share a single TCP connection.<br />By default, this value is true.'), {datatype: 'bool', default: 'true', optional: false, rmempty: false}],
 	[form.Value, 'custom_404_page', _('Custom 404 page'), _('Custom404Page specifies a path to a custom 404 page to display. If this value is "", a default page will be displayed.<br />By default, this value is "".'), {rmempty: false}],
-	[form.Value, 'allow_ports', _('Allow ports'), _('AllowPorts specifies a set of ports that clients are able to proxy to. If the length of this value is 0, all ports are allowed.<br />By default, this value is an empty set.'), {rmempty: false}],
+	[form.Value, 'allow_ports', _('Allow ports'), _('AllowPorts specifies a set of ports that clients are able to proxy to. If the length of this value is 0, all ports are allowed.<br />By default, this value is an empty set.'), {rmempty: false, placeholder: '2000-3000,3001'}],
 	[form.Value, 'max_ports_per_client', _('Max ports per client'), _('MaxPortsPerClient specifies the maximum number of ports a single client may proxy to. If this value is 0, no limit will be applied.<br />By default, this value is 0.'), {datatype: 'uinteger', rmempty: false}],
 	[form.Value, 'heartbeat_timeout', _('Heartbeat timeout'), _('HeartBeatTimeout specifies the maximum time to wait for a heartbeat before terminating the connection. It is not recommended to change this value.<br />By default, this value is 90.'), {datatype: 'uinteger', rmempty: false}],
 	[form.DynamicList, '_', _('Additional settings'), _('This list can be used to specify some additional parameters which have not been included in this LuCI.'), {placeholder: 'Key-A=Value-A'}]
+];
+
+const metricsConf = [
+	[form.Value, 'metrics_port', _('Metrics port'), _('Port of the separate listener for health checks (/healthz) and metrics (/metrics). It is disabled when this value is empty or 0.'), {datatype: 'port', placeholder: '0'}],
+	[form.Value, 'metrics_addr', _('Metrics address'), _('Address that the metrics listener binds to.<br />By default, this value is "127.0.0.1".'), {datatype: 'ipaddr', placeholder: '127.0.0.1'}],
+	[form.Value, 'metrics_user', _('Metrics user'), _('Username that protects metrics and profiling. Health checks stay anonymous.')],
+	[form.Value, 'metrics_pwd', _('Metrics password'), undefined, {password: true}],
+	[form.Flag, 'metrics_pprof_enable', _('Enable profiling'), _('Serve Go pprof handlers on the metrics listener.'), {datatype: 'bool'}],
+	[form.Value, 'metrics_tls_cert_file', _('Metrics TLS certificate'), _('Set both the certificate and the private key to serve metrics over HTTPS.'), {datatype: 'file'}],
+	[form.Value, 'metrics_tls_key_file', _('Metrics TLS private key'), undefined, {datatype: 'file'}],
 ];
 
 function runSyncAction(command, action, message) {
@@ -226,9 +239,11 @@ return view.extend({
 		s.dynamic = true;
 
 		s.tab('common', _('Common settings'));
+		s.tab('metrics', _('Metrics settings'));
 		s.tab('init', _('Startup settings'));
 
 		defTabOpts(s, 'common', commonConf, {optional: true});
+		defTabOpts(s, 'metrics', metricsConf, {optional: true});
 
 		const dashboardPortOption = s.getOption('dashboard_port');
 		const dashboardTlsOption = s.getOption('dashboard_tls_mode');

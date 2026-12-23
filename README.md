@@ -13,7 +13,24 @@ Runtime configuration is generated as TOML:
 - `frpc` writes `/var/etc/frpc/frpc.toml`
 - `frps` writes `/var/etc/frps/frps.toml`
 - `frpc` proxies are emitted as `[[proxies]]` entries
+- `stcp`, `sudp` and `xtcp` entries with the visitor role are emitted as `[[visitors]]`
 - LuCI syncs common settings and proxies by TOML field name
+- "Additional settings" are written as is, so use TOML syntax, for example `transport.poolCount = 5`
+
+## Compatibility
+
+frp supports each minor release until nine newer minor releases are out, so upgrade `frps` before `frpc`.
+The wire protocol `v2` needs frps 0.69.0 or later. frps no longer has a UDP bind port; `bind_udp_port` is ignored.
+
+## Commands
+
+```bash
+/etc/init.d/frpc refresh   # apply proxy, visitor and certificate changes without a restart
+/etc/init.d/frpc pull      # import the runtime TOML into UCI and restart
+/etc/init.d/frpc push      # regenerate the runtime TOML from UCI and restart
+```
+
+`refresh` needs `admin_port`. Use it as the renewal hook for certificates of the `https2http` and `https2https` plugins.
 
 ## Packages
 

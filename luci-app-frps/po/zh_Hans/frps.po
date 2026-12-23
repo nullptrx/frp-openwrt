@@ -463,6 +463,134 @@ msgstr ""
 msgid "frp Server"
 msgstr "frp 服务器"
 
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Enable"
+msgstr "启用"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Enable or disable the frp server service."
+msgstr "启用或停用 frp 服务端服务。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Force TLS"
+msgstr "强制 TLS"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Only accept clients that connect with TLS."
+msgstr "只接受使用 TLS 连接的客户端。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "TLS certificate"
+msgstr "TLS 证书"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Certificate presented to clients. It is needed when clients verify the server.<br />By default, a self-signed certificate is generated."
+msgstr "提供给客户端的证书，客户端需要验证服务器时必须设置。<br />默认自动生成自签名证书。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "TLS private key"
+msgstr "TLS 私钥"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Trusted CA file"
+msgstr "受信任的 CA 文件"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Only accept clients with a certificate signed by this CA."
+msgstr "只接受由此 CA 签发证书的客户端。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Metrics port"
+msgstr "指标端口"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Port of the separate listener for health checks (/healthz) and metrics (/metrics). It is disabled when this value is empty or 0."
+msgstr "独立监听端口，提供健康检查（/healthz）和指标（/metrics）。留空或为 0 时不启用。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Metrics address"
+msgstr "指标监听地址"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Address that the metrics listener binds to.<br />By default, this value is \"127.0.0.1\"."
+msgstr "指标服务监听的地址。<br />默认值为 \"127.0.0.1\"。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Metrics user"
+msgstr "指标用户名"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Username that protects metrics and profiling. Health checks stay anonymous."
+msgstr "访问指标和性能分析时使用的用户名。健康检查无需登录。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Metrics password"
+msgstr "指标密码"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Enable profiling"
+msgstr "启用性能分析"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Serve Go pprof handlers on the metrics listener."
+msgstr "在指标端口上提供 Go pprof 接口。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Metrics TLS certificate"
+msgstr "指标 TLS 证书"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Set both the certificate and the private key to serve metrics over HTTPS."
+msgstr "同时设置证书和私钥后，指标通过 HTTPS 提供。"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Metrics TLS private key"
+msgstr "指标 TLS 私钥"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Synchronization failed"
+msgstr "同步失败"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Synchronization failed: %s"
+msgstr "同步失败：%s"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Imported TOML into UCI"
+msgstr "已将 TOML 导入 UCI"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Exported UCI to TOML"
+msgstr "已将 UCI 导出为 TOML"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Dashboard port is not configured"
+msgstr "未设置仪表盘端口"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Open Web UI"
+msgstr "打开网页界面"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Metrics settings"
+msgstr "指标设置"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Configuration sync"
+msgstr "配置同步"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Sync actions"
+msgstr "同步操作"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Import TOML"
+msgstr "导入 TOML"
+
+#: applications/luci-app-frps/htdocs/luci-static/resources/view/frps.js
+msgid "Export TOML"
+msgstr "导出 TOML"
+
 #~ msgid ""
 #~ "OS environments pass to frp for config file template, see <a "
 #~ "href=\"https://github.com/fatedier/frp#configuration-file-template\">frp "
