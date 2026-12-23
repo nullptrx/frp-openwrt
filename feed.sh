@@ -3,6 +3,7 @@ set -eu
 
 REPOSITORY_URL="https://nullptrx.github.io/frp-openwrt"
 PUBKEY_URL="$REPOSITORY_URL/frp.pub"
+APK_PUBKEY_URL="$REPOSITORY_URL/frp.pem"
 
 detect_arch() {
 	if [ -f /etc/openwrt_release ]; then
@@ -23,8 +24,18 @@ detect_arch() {
 	exit 1
 }
 
+# Feed directories that are not named after the OpenWrt architecture.
+feed_arch() {
+	case "$1" in
+		x86_64) echo amd64 ;;
+		riscv64_*) echo riscv64 ;;
+		loongarch64_*) echo loongarch64 ;;
+		*) echo "$1" ;;
+	esac
+}
+
 install_opkg_feed() {
-	arch="$(detect_arch)"
+	arch="$(feed_arch "$(detect_arch)")"
 	feed_url="$REPOSITORY_URL/openwrt-24.10/$arch/frp"
 	tmp_key="/tmp/frp.pub"
 
@@ -40,20 +51,25 @@ install_opkg_feed() {
 }
 
 install_apk_feed() {
-	arch="$(detect_arch)"
-	repo_url="$REPOSITORY_URL/SNAPSHOT/$arch/frp"
+	arch="$(feed_arch "$(detect_arch)")"
+	repo_url="$REPOSITORY_URL/openwrt-25.12/$arch/frp/packages.adb"
 	keys_dir="/etc/apk/keys"
-	key_path="$keys_dir/frp.pub"
+	tmp_key="/tmp/frp.pem"
 
 	mkdir -p "$keys_dir"
-	wget -O "$key_path" "$PUBKEY_URL"
-	chmod 644 "$key_path"
+	wget -O "$tmp_key" "$APK_PUBKEY_URL"
+	mv "$tmp_key" "$keys_dir/frp.pem"
+	chmod 644 "$keys_dir/frp.pem"
+	# Older versions of this script installed the opkg key here.
+	rm -f "$keys_dir/frp.pub"
 
 	repositories_file="/etc/apk/repositories.d/frp.list"
 	mkdir -p "$(dirname "$repositories_file")"
-	printf '%s\n' "$repo_url" > "$repositories_file"
+	# The tag keeps the official packages with the same names from replacing these.
+	printf '@frp %s\n' "$repo_url" > "$repositories_file"
 
 	apk update
+	echo "Feed added. Install packages with the @frp tag, for example: apk add luci-app-frpc@frp frpc@frp"
 }
 
 if command -v opkg >/dev/null 2>&1; then

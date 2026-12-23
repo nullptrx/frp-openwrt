@@ -31,6 +31,8 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       OPENWRT_SERIES: "24.10"
+      OPENWRT_APK_SERIES: "25.12"
+      APK_TOOLS_IMAGE: "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
 
     steps:
       - name: Resolve build run id
@@ -138,17 +140,32 @@ jobs:
 
           printf '%s\n' "$USIGN_PUBLIC_KEY" > "$RUNNER_TEMP/frp.pub"
 
+      - name: Prepare apk signing key
+        env:
+          APK_PRIVATE_KEY: ${{ secrets.APK_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APK_PRIVATE_KEY:-}" ]; then
+            echo "APK_PRIVATE_KEY secret is required for signing the apk feed" >&2
+            exit 1
+          fi
+
+          mkdir -m 700 "$RUNNER_TEMP/apk-key"
+          (umask 077; printf '%s\n' "$APK_PRIVATE_KEY" > "$RUNNER_TEMP/apk-key/private.pem")
+          openssl pkey -in "$RUNNER_TEMP/apk-key/private.pem" -pubout -out "$RUNNER_TEMP/frp.pem"
+
       - name: Generate Pages feed layout
         run: |
           set -euo pipefail
 
           repo_name="frp"
           ipk_base_dir="$GITHUB_WORKSPACE/pages/openwrt-${OPENWRT_SERIES}"
-          apk_base_dir="$GITHUB_WORKSPACE/pages/SNAPSHOT"
+          apk_base_dir="$GITHUB_WORKSPACE/pages/openwrt-${OPENWRT_APK_SERIES}"
           mkdir -p "$ipk_base_dir" "$apk_base_dir"
           touch "$GITHUB_WORKSPACE/pages/.nojekyll"
           echo "frpfrp.pages.dev" > "$GITHUB_WORKSPACE/pages/CNAME"
           cp "$RUNNER_TEMP/frp.pub" "$GITHUB_WORKSPACE/pages/frp.pub"
+          cp "$RUNNER_TEMP/frp.pem" "$GITHUB_WORKSPACE/pages/frp.pem"
           cp "$GITHUB_WORKSPACE/site-src/feed.sh" "$GITHUB_WORKSPACE/pages/feed.sh"
 
           publish_ext() {
@@ -183,7 +200,11 @@ jobs:
                 exit 1
               fi
 
-              cp "${bin_files[@]}" "$repo_dir/"
+              for bin_file in "${bin_files[@]}"; do
+                # apk only finds packages named <name>-<version>.apk
+                bin_name="$(basename "$bin_file")"
+                cp "$bin_file" "$repo_dir/${bin_name/%_${platform}.apk/.apk}"
+              done
               cp "${luci_files[@]}" "$repo_dir/"
               if [ "$ext" = "ipk" ]; then
                 (
@@ -199,6 +220,13 @@ jobs:
 
           publish_ext "ipk" "$ipk_base_dir" '*/luci-*-*-ipk/*.ipk' 'bin-*-*-ipk'
           publish_ext "apk" "$apk_base_dir" '*/luci-*-*-apk/*.apk' 'bin-*-*-apk'
+
+          docker run --rm --network none \
+            -v "$RUNNER_TEMP/apk-key:/key:ro" \
+            -v "$GITHUB_WORKSPACE/site-src/scripts:/scripts:ro" \
+            -v "$apk_base_dir:/feed" \
+            "$APK_TOOLS_IMAGE" sh -c '/scripts/build_apk_index.sh /key/private.pem /feed/*/frp'
+          rm -rf "$RUNNER_TEMP/apk-key"
 
           python3 "$GITHUB_WORKSPACE/site-src/scripts/render_feed_index.py"
 

@@ -92,25 +92,27 @@ opkg install luci-i18n-frpc-zh-cn
 opkg install luci-i18n-frps-zh-cn
 
 # for apk
-apk add frpc
-apk add frps
-apk add luci-app-frpc
-apk add luci-app-frps
-apk add luci-i18n-frpc-zh-cn
-apk add luci-i18n-frps-zh-cn
+apk add frpc@frp luci-app-frpc@frp luci-i18n-frpc-zh-cn@frp
+apk add frps@frp luci-app-frps@frp luci-i18n-frps-zh-cn@frp
 ```
+
+With apk, always add the `@frp` tag. OpenWrt has its own packages with the same names, and
+without the tag apk installs those. `apk upgrade` keeps using the tagged packages.
 
 ## GitHub Pages feed
 
 - `ipk`: `https://nullptrx.github.io/frp-openwrt/openwrt-24.10/<target>/frp`
-- `apk`: `https://nullptrx.github.io/frp-openwrt/SNAPSHOT/<target>/frp`
+- `apk`: `https://nullptrx.github.io/frp-openwrt/openwrt-25.12/<target>/frp/packages.adb`
 
 Published helper files:
 
 - `https://nullptrx.github.io/frp-openwrt/feed.sh`
-- `https://nullptrx.github.io/frp-openwrt/frp.pub`
+- `https://nullptrx.github.io/frp-openwrt/frp.pub` (opkg key)
+- `https://nullptrx.github.io/frp-openwrt/frp.pem` (apk key)
 
 For Pages publishing, configure these repository secrets:
 
 - `USIGN_PUBLIC_KEY`
 - `USIGN_PRIVATE_KEY` (optional, only required for `Packages.sig`)
+- `APK_PRIVATE_KEY` (EC private key in PEM format that signs `packages.adb`; keep a copy, because devices that
+  added the feed only trust this key)
